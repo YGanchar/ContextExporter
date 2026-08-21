@@ -1,0 +1,5 @@
+1.
+source .venv/bin/activate
+
+2.
+pyinstaller --onefile --noconsole --name ContextExplorer main.py
