@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "contextexporter"
+version = "1.0.0"
+description = "PySide6 desktop utility that packs a Python project into LLM-ready Markdown and restores it back to disk"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+authors = [{ name = "Yuri Gancharonok" }]
+keywords = ["llm", "context", "markdown", "export", "pyside6", "ast", "developer-tools"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: X11 Applications :: Qt",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Documentation",
+    "Topic :: Utilities",
+]
+dependencies = ["PySide6>=6.5,<7"]
+
+[project.optional-dependencies]
+dev = ["ruff>=0.5", "pyinstaller>=6.0"]
+
+[tool.setuptools]
+packages = ["core", "config", "ui", "worker"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+ignore = ["E501"]

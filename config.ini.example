@@ -1,0 +1,24 @@
+; Example configuration for ContextExporter.
+; The application generates its own `config.ini` next to the project root
+; (or next to the executable in a PyInstaller build) on first launch.
+; Copy this file to `config.ini` only if you want to pre-seed the settings.
+
+[App]
+; Comma-separated file extensions collected in "all" scan mode.
+extensions = .py,.json,.txt,.yaml,.yml,.sh,.ini
+
+; Include Markdown files in the export (1 = yes, 0 = no).
+include_md = 0
+
+; Per-file soft limit in KiB. Files above it are still exported in full;
+; oversized modules are emitted into a dedicated part with a warning.
+max_file_size_kb = 1024
+
+; Create __init__.py recursively when restoring Python files (1 = yes, 0 = no).
+create_init_files = 0
+
+; Size of one export part, in units of 4096 bytes. 8 => 32 KiB per part.
+chunk_size_units = 8
+
+; Recently used project folders, ';'-separated. Managed by the GUI.
+last_projects =

@@ -1,0 +1,37 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.0.0] - 2026-08-27
+
+First public release.
+
+### Added
+
+- **Export** operation: packs a Python project into LLM-ready Markdown with a header, a file tree,
+  and every file inside a fenced block.
+  - `imports` scan mode — walks the real import graph from an entry point using `ast`, resolving
+    relative imports and namespace packages without `__init__.py`, and keeping only files inside the
+    project root.
+  - `all` scan mode — recursive scan by file extension.
+  - Optional inclusion of `.md` files in either mode.
+  - Automatic splitting into self-contained parts on module boundaries, with a configurable chunk
+    size in units of 4096 bytes. Oversized modules are emitted whole in a dedicated part with an
+    explicit warning instead of being truncated.
+  - Always-excluded noise directories (`.git`, `__pycache__`, `build`, `dist`, `.venv`, `venv`,
+    `node_modules`, IDE and cache folders).
+  - Encoding fallback chain: `utf-8` → `utf-8-sig` → `latin-1`.
+- **Restore** operation: parses an exported Markdown document and rebuilds the directory tree in a
+  target folder, with optional recursive creation of `__init__.py` and path-traversal protection.
+- PySide6 GUI: mode switch, drag & drop source folder, recent-projects list, output filename
+  suggestion, progress bar, log pane, and a responsive Cancel button.
+- Background worker on a dedicated `QThread` with deterministic teardown and cancellation via a
+  plain `threading.Event`, plus a guard against starting a second run while one is in flight.
+- Persistent settings in `config.ini`, resolved next to the executable in PyInstaller builds.
+- Four-backtick code fences so exported Markdown files containing ordinary triple-backtick blocks do
+  not break the parser.
+
+[1.0.0]: https://github.com/YGanchar/ContextExporter/releases/tag/v1.0.0
