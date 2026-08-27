@@ -1,0 +1,98 @@
+name: Build Windows executable
+
+# Builds a standalone ContextExporter.exe with PyInstaller.
+#
+# - push of a v* tag  -> builds and attaches the .exe (and a .zip) to that release
+# - manual dispatch   -> builds and keeps the .exe as a downloadable artifact
+# - pull request       -> build-only smoke check, no upload to a release
+on:
+  push:
+    tags:
+      - "v*"
+  pull_request:
+    paths:
+      - "ContextExporter.spec"
+      - "packaging/**"
+      - "requirements.txt"
+      - ".github/workflows/build-windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: PyInstaller (windows-latest)
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install "pyinstaller>=6.0"
+
+      - name: Build executable
+        run: pyinstaller --noconfirm --clean ContextExporter.spec
+
+      - name: Verify build output
+        shell: pwsh
+        run: |
+          $exe = "dist/ContextExporter.exe"
+          if (-not (Test-Path $exe)) {
+            Write-Error "Expected $exe was not produced."
+            exit 1
+          }
+          $item = Get-Item $exe
+          $sizeMb = [math]::Round($item.Length / 1MB, 1)
+          Write-Host "Built $exe ($sizeMb MB)"
+          if ($item.Length -lt 10MB) {
+            Write-Error "Executable looks too small ($sizeMb MB) - the Qt runtime is probably missing."
+            exit 1
+          }
+          Write-Host "Embedded version: $($item.VersionInfo.FileVersion)"
+
+      - name: Package archive
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release | Out-Null
+          Copy-Item dist/ContextExporter.exe release/
+          Copy-Item README.md, LICENSE, config.ini.example release/
+          Compress-Archive -Path release/* -DestinationPath ContextExporter-windows-x64.zip -Force
+          Get-FileHash ContextExporter-windows-x64.zip -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash)  ContextExporter-windows-x64.zip" } |
+            Out-File -Encoding ascii SHA256SUMS.txt
+          Get-Content SHA256SUMS.txt
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ContextExporter-windows-x64
+          path: |
+            dist/ContextExporter.exe
+            ContextExporter-windows-x64.zip
+            SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Attach binaries to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload $env:GITHUB_REF_NAME `
+            dist/ContextExporter.exe `
+            ContextExporter-windows-x64.zip `
+            SHA256SUMS.txt `
+            --clobber

@@ -12,6 +12,10 @@
 
 > English version: [README.md](README.md)
 
+<p align="center">
+  <img src="docs/screenshot.png" alt="Главное окно ContextExporter в режиме Export" width="724">
+</p>
+
 ---
 
 ## Содержание
@@ -19,6 +23,8 @@
 - [Зачем](#зачем)
 - [Возможности](#возможности)
 - [Установка](#установка)
+  - [Windows: готовый исполняемый файл](#windows-готовый-исполняемый-файл)
+  - [Из исходного кода](#из-исходного-кода)
 - [Использование](#использование)
 - [Формат выгрузки](#формат-выгрузки)
 - [Настройки](#настройки)
@@ -80,6 +86,22 @@ ContextExporter решает две задачи:
 - Все настройки сохраняются в `config.ini`.
 
 ## Установка
+
+### Windows: готовый исполняемый файл
+
+Скачайте `ContextExporter.exe` из [последнего релиза](https://github.com/YGanchar/ContextExporter/releases/latest)
+и запустите — Python устанавливать не нужно. Это один самодостаточный файл; `config.ini`
+создаётся рядом с ним при первом запуске, поэтому держите его в отдельной папке.
+
+Бинарник не подписан, так что SmartScreen может предупредить при первом запуске
+(*Подробнее → Выполнить в любом случае*). В каждом релизе есть `SHA256SUMS.txt` для проверки
+загрузки:
+
+```powershell
+Get-FileHash ContextExporter-windows-x64.zip -Algorithm SHA256
+```
+
+### Из исходного кода
 
 Требуется **Python 3.10 или новее**.
 
@@ -180,6 +202,13 @@ import ast
 
 ```
 ContextExporter/
+├── .github/workflows/
+│   └── build-windows.yml       # CI: сборка PyInstaller, загрузка файлов в релиз
+├── docs/
+│   └── screenshot.png          # скриншот для README
+├── packaging/
+│   └── file_version_info.txt   # version-ресурс Windows (icon.ico опционально)
+├── ContextExporter.spec        # рецепт сборки PyInstaller
 ├── main.py                     # точка входа: инициализация QApplication
 ├── ui/
 │   └── main_window.py          # окно PySide6, все виджеты и связывание сигналов
@@ -223,15 +252,24 @@ ContextExporter/
 
 ## Сборка автономного исполняемого файла
 
-`config_manager` уже учитывает «замороженный» режим (`sys.frozen`) и ищет `config.ini` рядом с
-исполняемым файлом:
+Сборка описана в [`ContextExporter.spec`](ContextExporter.spec): один файл, без консольного окна,
+с исключёнными неиспользуемыми частями Qt (QML, WebEngine, multimedia, 3D, SQL…), чтобы не раздувать
+бандл. `config_manager` учитывает «замороженный» режим (`sys.frozen`) и ищет `config.ini` рядом с
+исполняемым файлом, поэтому однофайловая сборка не теряет настройки во временной папке распаковки.
 
 ```bash
-pip install pyinstaller
-pyinstaller --noconfirm --windowed --name ContextExporter main.py
+pip install "pyinstaller>=6.0"
+pyinstaller --noconfirm --clean ContextExporter.spec
 ```
 
-Результат появится в `dist/ContextExporter/`.
+Результат — `dist/ContextExporter.exe` на Windows (`dist/ContextExporter` на остальных ОС). На Windows
+в бинарник также вшивается version-ресурс из [`packaging/file_version_info.txt`](packaging/file_version_info.txt);
+положите `.ico` в `packaging/icon.ico` — spec подхватит его автоматически.
+
+Собирать нужно на целевой ОС — PyInstaller не умеет кросс-компиляции. Для Windows это делает CI:
+[`.github/workflows/build-windows.yml`](.github/workflows/build-windows.yml) собирает на `windows-latest`,
+проверяет результат и при пуше тега `v*` прикрепляет к релизу `ContextExporter.exe`, zip-архив
+и `SHA256SUMS.txt`. Его также можно запустить вручную из вкладки Actions и забрать бинарник как артефакт.
 
 ## Ограничения
 

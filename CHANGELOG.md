@@ -5,6 +5,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `ContextExporter.spec` — reproducible PyInstaller recipe producing a single windowed executable,
+  with unused Qt stacks (QML, WebEngine, multimedia, 3D, SQL, sensors…) excluded from the bundle.
+- `packaging/file_version_info.txt` — Windows version resource embedded into the executable; an
+  optional `packaging/icon.ico` is picked up automatically when present.
+- `.github/workflows/build-windows.yml` — builds the Windows executable on `windows-latest`, verifies
+  the output, and on a `v*` tag attaches `ContextExporter.exe`, a zip bundle and `SHA256SUMS.txt` to
+  the matching release. Also runnable manually from the Actions tab.
+- Screenshot of the main window in the README.
+
 ## [1.0.0] - 2026-08-27
 
 First public release.
@@ -34,4 +47,5 @@ First public release.
 - Four-backtick code fences so exported Markdown files containing ordinary triple-backtick blocks do
   not break the parser.
 
+[Unreleased]: https://github.com/YGanchar/ContextExporter/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/YGanchar/ContextExporter/releases/tag/v1.0.0

@@ -27,8 +27,11 @@ share/python-wheels/
 MANIFEST
 *.spec.bak
 
-# --- PyInstaller ---
+# --- PyInstaller / release packaging ---
 *.manifest
+release/
+ContextExporter-windows-x64.zip
+SHA256SUMS.txt
 
 # --- Virtual environments ---
 .venv/

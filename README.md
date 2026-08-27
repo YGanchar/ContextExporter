@@ -12,6 +12,10 @@ get one (or several) self-contained Markdown documents that fit the model's cont
 
 > Русская версия: [README.ru.md](README.ru.md)
 
+<p align="center">
+  <img src="docs/screenshot.png" alt="ContextExporter main window in Export mode" width="724">
+</p>
+
 ---
 
 ## Table of contents
@@ -19,6 +23,8 @@ get one (or several) self-contained Markdown documents that fit the model's cont
 - [Why](#why)
 - [Features](#features)
 - [Installation](#installation)
+  - [Windows: prebuilt executable](#windows-prebuilt-executable)
+  - [From source](#from-source)
 - [Usage](#usage)
 - [Output format](#output-format)
 - [Configuration](#configuration)
@@ -80,6 +86,21 @@ it into a chat, get modified code back, restore it.
 - All settings persist in `config.ini`.
 
 ## Installation
+
+### Windows: prebuilt executable
+
+Grab `ContextExporter.exe` from the [latest release](https://github.com/YGanchar/ContextExporter/releases/latest)
+and run it — no Python installation required. It is a single self-contained file; `config.ini` is
+created next to the executable on first launch, so keep it in its own folder.
+
+The binary is unsigned, so SmartScreen may warn on first launch (*More info → Run anyway*). Each
+release ships `SHA256SUMS.txt` if you want to verify the download:
+
+```powershell
+Get-FileHash ContextExporter-windows-x64.zip -Algorithm SHA256
+```
+
+### From source
 
 Requires **Python 3.10 or newer**.
 
@@ -181,6 +202,13 @@ documented template.
 
 ```
 ContextExporter/
+├── .github/workflows/
+│   └── build-windows.yml       # CI: PyInstaller build, release asset upload
+├── docs/
+│   └── screenshot.png          # README screenshot
+├── packaging/
+│   └── file_version_info.txt   # Windows version resource (icon.ico optional)
+├── ContextExporter.spec        # PyInstaller build recipe
 ├── main.py                     # entry point: QApplication bootstrap
 ├── ui/
 │   └── main_window.py          # PySide6 window, all widgets and signal wiring
@@ -225,15 +253,26 @@ is in flight.
 
 ## Building a standalone executable
 
-`config_manager` already handles the frozen case (`sys.frozen`), resolving `config.ini` next to the
-executable:
+The build is described by [`ContextExporter.spec`](ContextExporter.spec): one file, no console window,
+with the unused Qt stacks (QML, WebEngine, multimedia, 3D, SQL…) excluded to keep the bundle small.
+`config_manager` handles the frozen case (`sys.frozen`) and resolves `config.ini` next to the
+executable, so a one-file build keeps its settings instead of losing them in the temporary
+extraction directory.
 
 ```bash
-pip install pyinstaller
-pyinstaller --noconfirm --windowed --name ContextExporter main.py
+pip install "pyinstaller>=6.0"
+pyinstaller --noconfirm --clean ContextExporter.spec
 ```
 
-The binary appears in `dist/ContextExporter/`.
+The result is `dist/ContextExporter.exe` on Windows (`dist/ContextExporter` elsewhere). On Windows the
+binary also carries a version resource from [`packaging/file_version_info.txt`](packaging/file_version_info.txt);
+drop an `.ico` at `packaging/icon.ico` and the spec picks it up automatically.
+
+Builds must run on the target OS — PyInstaller does not cross-compile. CI does this for Windows:
+[`.github/workflows/build-windows.yml`](.github/workflows/build-windows.yml) builds on
+`windows-latest`, sanity-checks the output, and on a `v*` tag attaches `ContextExporter.exe`, a zip
+bundle and `SHA256SUMS.txt` to the matching release. You can also trigger it manually from the
+Actions tab to get the binary as a build artifact.
 
 ## Limitations
 
