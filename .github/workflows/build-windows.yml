@@ -91,6 +91,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # A tag may be pushed before its release exists - create it if needed so the
+          # upload below never races with a manually drafted release.
+          gh release view $env:GITHUB_REF_NAME 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "No release for $env:GITHUB_REF_NAME yet - creating one."
+            gh release create $env:GITHUB_REF_NAME --title $env:GITHUB_REF_NAME --generate-notes
+          }
           gh release upload $env:GITHUB_REF_NAME `
             dist/ContextExporter.exe `
             ContextExporter-windows-x64.zip `

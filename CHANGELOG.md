@@ -7,8 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-08-27
+
+Adds a downloadable Windows executable, so the tool no longer requires a Python installation.
+
 ### Added
 
+- Prebuilt `ContextExporter.exe` for Windows x64, attached to this release together with a zip
+  bundle and `SHA256SUMS.txt`.
 - `ContextExporter.spec` — reproducible PyInstaller recipe producing a single windowed executable,
   with unused Qt stacks (QML, WebEngine, multimedia, 3D, SQL, sensors…) excluded from the bundle.
 - `packaging/file_version_info.txt` — Windows version resource embedded into the executable; an
@@ -17,6 +23,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the output, and on a `v*` tag attaches `ContextExporter.exe`, a zip bundle and `SHA256SUMS.txt` to
   the matching release. Also runnable manually from the Actions tab.
 - Screenshot of the main window in the README.
+- README section on installing the prebuilt binary, including checksum verification.
+
+### Changed
+
+- Build documentation now describes the spec-driven build instead of a bare `pyinstaller` invocation,
+  and notes that PyInstaller cannot cross-compile.
 
 ## [1.0.0] - 2026-08-27
 
@@ -47,5 +59,6 @@ First public release.
 - Four-backtick code fences so exported Markdown files containing ordinary triple-backtick blocks do
   not break the parser.
 
-[Unreleased]: https://github.com/YGanchar/ContextExporter/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/YGanchar/ContextExporter/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/YGanchar/ContextExporter/releases/tag/v1.1.0
 [1.0.0]: https://github.com/YGanchar/ContextExporter/releases/tag/v1.0.0
