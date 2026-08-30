@@ -1,15 +1,58 @@
 import configparser
+import os
 import sys
 from pathlib import Path
 from typing import List
 
-# Безопасное определение пути к config.ini при сборке в PyInstaller (.exe)
+# Путь к config.ini:
+#  - dev-режим (python main.py): рядом с проектом, как раньше.
+#  - собранный бинарник (PyInstaller): в user-конфиг, т.к. каталог установки
+#    на Windows часто read-only, а на Linux/Mac конфиг в user-доме — стандарт.
+def _frozen_config_dir() -> Path:
+    if sys.platform == 'win32':
+        base = os.environ.get('APPDATA')
+        if not base:
+            # Редкий случай (урезанная сессия без APPDATA) — fallback в профиль.
+            base = str(Path.home() / 'AppData' / 'Roaming')
+        return Path(base) / 'ContextExporter'
+    # Linux / macOS: уважаем XDG_CONFIG_HOME, иначе дефолт XDG (~/.config).
+    xdg = os.environ.get('XDG_CONFIG_HOME')
+    if not xdg:
+        xdg = str(Path.home() / '.config')
+    return Path(xdg) / 'ContextExporter'
+
 if getattr(sys, 'frozen', False):
-    BASE_DIR = Path(sys.executable).parent
+    BASE_DIR = _frozen_config_dir()
 else:
     BASE_DIR = Path(__file__).parent.parent
 
 CONFIG_PATH = BASE_DIR / 'config.ini'
+
+# Старый путь (до выноса конфига в user-дом) — для миграции.
+_LEGACY_FROZEN_PATH = Path(sys.executable).parent / 'config.ini' if getattr(sys, 'frozen', False) else None
+
+
+def _migrate_legacy_config() -> None:
+    """Если новый конфиг пуст, а старый (рядом с бинарником) существует — копируем.
+
+    Вызывается один раз при первом импорте модуля в frozen-режиме.
+    """
+    if _LEGACY_FROZEN_PATH is None:
+        return
+    try:
+        if CONFIG_PATH.exists() and _LEGACY_FROZEN_PATH.exists():
+            # Новый уже есть — старый оставляем как есть (пользователь может удалить).
+            return
+        if _LEGACY_FROZEN_PATH.exists() and not CONFIG_PATH.exists():
+            BASE_DIR.mkdir(parents=True, exist_ok=True)
+            import shutil
+            shutil.copy2(_LEGACY_FROZEN_PATH, CONFIG_PATH)
+    except OSError as e:
+        # Миграция — nice-to-have; не роняем приложение, если что-то пошло не так.
+        print(f"[config] legacy config migration failed: {e}", file=sys.stderr)
+
+
+_migrate_legacy_config()
 
 DEFAULTS = {
     'extensions': ['.py', '.json', '.txt', '.yaml', '.yml', '.sh', '.ini'],
@@ -23,14 +66,20 @@ class ConfigManager:
     def __init__(self):
         self.config = configparser.ConfigParser()
         if CONFIG_PATH.exists():
-            self.config.read(CONFIG_PATH)
-        
+            try:
+                self.config.read(CONFIG_PATH, encoding='utf-8')
+            except Exception as e:
+                # Повреждённый/не-UTF-8 конфиг: используем дефолты, но сообщаем,
+                # чтобы пользователь понял, почему настройки «сбросились».
+                print(f"[config] failed to read {CONFIG_PATH}: {e}; using defaults",
+                      file=sys.stderr)
+
         # Если секции App нет или config.ini не существовал, создаём с дефолтами
         needs_save = False
         if 'App' not in self.config:
             self.config['App'] = {}
             needs_save = True
-        
+
         # Проверяем, все ли ключи есть, если нет — добавляем дефолты
         for key, default_val in DEFAULTS.items():
             if key not in self.config['App']:
@@ -41,14 +90,22 @@ class ConfigManager:
                 else:
                     self.config['App'][key] = str(default_val)
                 needs_save = True
-        
+
         # Если добавляли дефолты, сохраняем config.ini
         if needs_save:
             self.save()
-            
+
     def save(self):
-        with open(CONFIG_PATH, 'w') as f:
-            self.config.write(f)
+        # mkdir здесь, а не на уровне модуля: тесты, перенаправляющие
+        # CONFIG_PATH в tmp, не создают каталог в user-доме при импорте.
+        try:
+            CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+            with open(CONFIG_PATH, 'w', encoding='utf-8') as f:
+                self.config.write(f)
+        except OSError as e:
+            # Не роняем приложение, если каталог недоступен для записи,
+            # но сообщаем — иначе «Extensions saved» будет ложной.
+            print(f"[config] failed to save {CONFIG_PATH}: {e}", file=sys.stderr)
 
     def get_extensions(self) -> List[str]:
         ext = self.config.get('App', 'extensions', fallback=','.join(DEFAULTS['extensions']))

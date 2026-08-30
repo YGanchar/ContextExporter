@@ -1,13 +1,6 @@
 from pathlib import Path
 from typing import List
 
-def write_output(output_path: Path, header: str, tree: str, content: str):
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(output_path, 'w', encoding='utf-8') as f:
-        f.write(header + "\n")
-        f.write(tree + "\n\n")
-        f.write(content)
-
 def split_and_write(output_path: Path, header: str, tree: str, parts: List[str], max_size: int = 5*1024*1024) -> int:
     """
     Smart split into parts on module boundaries.

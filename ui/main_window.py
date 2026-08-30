@@ -1,4 +1,8 @@
-from PySide6.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QComboBox, QCheckBox, QFileDialog, QMessageBox, QProgressBar, QTextEdit, QSpinBox, QGroupBox)
+from PySide6.QtWidgets import (
+    QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit,
+    QPushButton, QComboBox, QCheckBox, QFileDialog, QMessageBox,
+    QProgressBar, QTextEdit, QSpinBox, QGroupBox,
+)
 from PySide6.QtCore import Qt, QThread, Signal, Slot
 from PySide6.QtGui import QDragEnterEvent, QDropEvent
 from pathlib import Path
@@ -16,6 +20,7 @@ class ContextExporterApp(QMainWindow):
         self.worker_thread = None
         self.worker = None
         self._running = False
+        self._loading_settings = False
         self._setup_ui()
         self._load_settings()
         self._load_recent()
@@ -150,32 +155,38 @@ class ContextExporterApp(QMainWindow):
 
     def _update_ui_mode(self):
         is_export = self.op_combo.currentText() == "Export"
-        
+
         self.proj_group.setTitle("Source Folder (Project)" if is_export else "Target Folder (Restore Dir)")
         self.btn_proj.setText("Browse" if is_export else "Browse Dir")
-        
+
         self.out_group.setTitle("Output File (Markdown)" if is_export else "Input File (Markdown)")
         self.btn_out.setText("Browse")
-        
+
         self.entry_group.setVisible(is_export)
         self.opt_group.setVisible(is_export)
         self.restore_opt_group.setVisible(not is_export)
         self.start_btn.setText("Start Export" if is_export else "Start Restore")
 
     def _load_settings(self):
-        exts = self.config.get_extensions()
-        self.ext_edit.setText(",".join(exts))
-        self.include_md_check.setChecked(self.config.get_include_md())
-        self.create_init_check.setChecked(self.config.get_create_init_files())
-        
-        self.chunk_spin.blockSignals(True)
-        self.chunk_spin.setValue(self.config.get_chunk_size_units())
-        self.chunk_spin.blockSignals(False)
+        self._loading_settings = True
+        try:
+            exts = self.config.get_extensions()
+            self.ext_edit.setText(",".join(exts))
+            self.include_md_check.setChecked(self.config.get_include_md())
+            self.create_init_check.setChecked(self.config.get_create_init_files())
+
+            self.chunk_spin.blockSignals(True)
+            self.chunk_spin.setValue(self.config.get_chunk_size_units())
+            self.chunk_spin.blockSignals(False)
+        finally:
+            self._loading_settings = False
 
     def _load_recent(self):
+        self.recent_combo.blockSignals(True)
         self.recent_combo.clear()
         for p in self.config.get_last_projects():
             self.recent_combo.addItem(p)
+        self.recent_combo.blockSignals(False)
 
     def dragEnterEvent(self, event: QDragEnterEvent):
         if event.mimeData().hasUrls():
@@ -225,24 +236,32 @@ class ContextExporterApp(QMainWindow):
         suggested = f"{proj_name}_{mode}_context.md"
         out_dir = os.path.dirname(self.output_edit.text()) or os.getcwd()
         suggested_path = os.path.join(out_dir, suggested)
-        if not self.output_edit.text():
-            self.output_edit.setText(suggested_path)
+        # Всегда подставляем suggested (раньше — только если поле пустое)
+        self.output_edit.setText(suggested_path)
 
     def save_extensions(self):
         exts = [e.strip() for e in self.ext_edit.text().split(",") if e.strip()]
         if exts:
             self.config.set_extensions(exts)
-        QMessageBox.information(self, "Info", "Extensions saved")
+            QMessageBox.information(self, "Info", "Extensions saved")
+        else:
+            QMessageBox.warning(self, "Warning", "No extensions specified")
 
     def save_include_md(self, state):
+        if self._loading_settings:
+            return
         self.config.set_include_md(state == 2)
 
     def save_chunk_size(self, val):
+        if self._loading_settings:
+            return
         self.config.set_chunk_size_units(val)
 
     def save_create_init(self, state):
+        if self._loading_settings:
+            return
         self.config.set_create_init_files(state == 2)
-        
+
     def on_recent_selected(self, idx):
         if idx >= 0:
             self.project_edit.setText(self.recent_combo.currentText())
@@ -320,15 +339,24 @@ class ContextExporterApp(QMainWindow):
         self.cancel_btn.setEnabled(False)
 
     def _cleanup_worker(self):
-        """Завершает и освобождает текущего воркера и поток (безопасно при отсутствии)."""
+        """Завершает и освобождает текущего воркера и поток без долгой блокировки UI."""
         if self.worker_thread is not None:
             self.worker_thread.quit()
-            if not self.worker_thread.wait(5000):
-                self.worker_thread.terminate()
-                self.worker_thread.wait(2000)
-            self.worker_thread.deleteLater()
+            # Не блокируем GUI дольше ~2 с; terminate не используем
+            if not self.worker_thread.wait(2000):
+                # Поток ещё жив — отложим удаление до finished
+                thread = self.worker_thread
+                worker = self.worker
+                thread.finished.connect(thread.deleteLater)
+                if worker is not None:
+                    thread.finished.connect(worker.deleteLater)
+            else:
+                self.worker_thread.deleteLater()
+                if self.worker is not None:
+                    self.worker.deleteLater()
             self.worker_thread = None
-        if self.worker is not None:
+            self.worker = None
+        elif self.worker is not None:
             self.worker.deleteLater()
             self.worker = None
 

@@ -4,8 +4,8 @@ from pathlib import Path
 from core.tracer import ImportTracer
 from core.scanner import scan_all_files
 from core.io_utils import build_tree_from_files, _read_file_content
-from core.exporter import write_output, split_and_write
-from core.restorer import parse_markdown, restore_single_file
+from core.exporter import split_and_write
+from core.restorer import parse_markdown, restore_single_file, collect_part_files
 
 class GeneratorWorker(QObject):
     progress = Signal(int, str)
@@ -91,31 +91,37 @@ class GeneratorWorker(QObject):
         if not md_path.exists():
             self.error.emit("Markdown file does not exist")
             return
-            
+
         target_dir = Path(target_dir).resolve()
         target_dir.mkdir(parents=True, exist_ok=True)
-        
-        self.progress.emit(0, "Reading markdown file...")
-        with open(md_path, 'r', encoding='utf-8') as f:
-            content = f.read()
-            
-        self.progress.emit(20, "Parsing files...")
-        parsed_files = parse_markdown(content)
+
+        # Находим все части экспорта (base.md, base_part2.md, ...)
+        part_files = collect_part_files(md_path)
+        if len(part_files) > 1:
+            self.progress.emit(0, f"Found {len(part_files)} parts, reading all...")
+        else:
+            self.progress.emit(0, "Reading markdown file...")
+
+        # Читаем и парсим все части, объединяем
+        parsed_files = []
+        for pf in part_files:
+            with open(pf, 'r', encoding='utf-8') as f:
+                parsed_files.extend(parse_markdown(f.read()))
+
         total = len(parsed_files)
-        
-        self.progress.emit(30, f"Found {total} files to restore.")
+        self.progress.emit(20, f"Found {total} files to restore.")
         restored_count = 0
-        
+
         for i, (rel_path, file_content) in enumerate(parsed_files, 1):
             if self._cancel_event.is_set():
                 self.cancelled.emit()
                 return
-                
-            percent = 30 + int(i / total * 70) if total > 0 else 100
+
+            percent = 20 + int(i / total * 80) if total > 0 else 100
             self.progress.emit(percent, f"Restoring {rel_path}")
-            
+
             if restore_single_file(target_dir, rel_path, file_content, create_init):
                 restored_count += 1
-                
+
         self.progress.emit(100, f"Restore complete! {restored_count} files written.")
         self.finished.emit()

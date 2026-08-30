@@ -1,289 +1,140 @@
-# ContextExporter
+# Context Exporter
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
-[![GUI: PySide6](https://img.shields.io/badge/GUI-PySide6-41cd52.svg)](https://doc.qt.io/qtforpython/)
+A PySide6 desktop utility for exporting Python project contexts into structured Markdown files, and restoring them back.
 
-A small desktop utility that packs a Python project into **LLM-ready Markdown** — and restores the
-project back to disk from that Markdown.
+Designed primarily for preparing precise, size-controlled context for **local LLMs** (like `llama.cpp`), as well as for code archiving, backups, and project migration.
 
-Useful when you need to hand an entire codebase to an LLM: instead of pasting files one by one, you
-get one (or several) self-contained Markdown documents that fit the model's context window.
+## Why this tool
 
-> Русская версия: [README.ru.md](README.ru.md)
+There are already popular tools for packing a repository into an AI-friendly file (Repomix and similar). Context Exporter is not trying to replace them — it's built for a narrower, different workflow:
 
-<p align="center">
-  <img src="docs/screenshot.png" alt="ContextExporter main window in Export mode" width="724">
-</p>
+- **Round-trip, not one-way.** Most packers only go from code to text. Context Exporter can also go back: take the Markdown a local model produced (edits, refactors, new files) and restore it into a real file tree, respecting the original project layout.
+- **Sized for local, small-context models.** Instead of thinking in tokens for a cloud model with a huge context window, chunk size is set directly in bytes (in steps of 4096) to match the practical context window of a locally hosted model — so a single exported part reliably fits what your local `llama-server` can actually process.
+- **A GUI, not another CLI.** Drag & drop a project folder, pick an entry point, click a button. No flags to memorize.
 
----
+If you need broad ecosystem support, token-aware packing for cloud models, or CI/CD automation, tools like Repomix are a better fit. If you're iterating locally with a small-context model and want to send code out and bring edits back, this tool is built exactly for that loop.
 
-## Table of contents
+## Key Features
 
-- [Why](#why)
-- [Features](#features)
-- [Installation](#installation)
-  - [Windows: prebuilt executable](#windows-prebuilt-executable)
-  - [From source](#from-source)
-- [Usage](#usage)
-- [Output format](#output-format)
-- [Configuration](#configuration)
-- [Project structure](#project-structure)
-- [How it works](#how-it-works)
-- [Building a standalone executable](#building-a-standalone-executable)
-- [Limitations](#limitations)
-- [License](#license)
+- **Smart Context Extraction:**
+  - **AST Import Tracing:** Follows the dependency graph from a specified entry point using Python's `ast` module. Extracts only the necessary local modules, ignoring third-party libraries and standard library.
+  - **Extension Scanning:** Recursively collects files by specified extensions, with directory pruning for performance on large trees.
+- **Context-Window-Aware Chunking:** Automatically splits large exports into multiple Markdown files sized for a local LLM's context window, without breaking module boundaries. Each chunk retains the project file tree and header for standalone readability.
+- **Bidirectional Workflow:** Restore the exact file structure and content from the generated Markdown, with an option to recursively generate `__init__.py` files. Multi-part exports are restored automatically: specify the first file (`ctx.md`) and all parts (`ctx_part2.md`, `ctx_part3.md`, ...) are picked up.
+- **Persistent Configuration:** GUI with Drag & Drop, recent projects history, and settings saved in `config.ini` (in the user config directory for packaged builds, in the project root for dev mode).
+- **CLI:** A command-line interface mirrors the GUI for scripting and CI/CD: `contextexporter export` and `contextexporter restore`.
 
----
+## Requirements
 
-## Why
-
-Feeding a project to a language model is annoying: you either paste files manually and lose the
-structure, or dump everything and blow past the context limit.
-
-ContextExporter does two things well:
-
-1. **Export** — walks the project (either along the real import graph, or by file extension), reads
-   the files, and writes a Markdown document with a header, a file tree, and every file in a fenced
-   block. Large exports are split into parts **on module boundaries**, so no file is ever cut in
-   half, and every part repeats the header + tree so it stays self-contained.
-2. **Restore** — parses such a Markdown document back and writes the files into a target folder,
-   recreating the directory tree.
-
-That makes the Markdown a lossless, human-readable transport format for a codebase: export it, paste
-it into a chat, get modified code back, restore it.
-
-## Features
-
-**Export**
-
-- Two scan modes:
-  - `imports` — starts from an entry point and follows the **import graph** using Python's `ast`
-    module. Only modules that actually belong to the project are collected; third-party and stdlib
-    imports are skipped. Relative imports (`from . import x`, `from ..pkg import y`) and namespace
-    packages without `__init__.py` are resolved.
-  - `all` — scans the whole folder recursively by file extension.
-- Optional inclusion of Markdown files (`.md`) in either mode.
-- Automatic splitting into parts with a configurable chunk size (in units of 4096 bytes), always on
-  module boundaries. A module larger than the limit gets its own part with an explicit warning
-  instead of being truncated.
-- Noise directories are always excluded: `.git`, `__pycache__`, `build`, `dist`, `.venv`, `venv`,
-  `node_modules`, `.idea`, `.vscode`, `.pytest_cache`, `.mypy_cache`, `.env`, `.DS_Store` and more.
-- Encoding fallback chain (`utf-8` → `utf-8-sig` → `latin-1`) so odd files don't break the run.
-
-**Restore**
-
-- Rebuilds the full directory tree from the Markdown document.
-- Optional recursive creation of `__init__.py` files for restored Python packages.
-- Path traversal protection: entries that would escape the target directory are rejected.
-
-**GUI**
-
-- Drag & drop a folder onto the window to set it as the source.
-- Recent projects list (last 5).
-- Output filename suggestion based on project name and scan mode.
-- Background worker thread with a live progress bar, a log pane, and a working **Cancel** button.
-- All settings persist in `config.ini`.
+- Python 3.10+
+- PySide6
 
 ## Installation
 
-### Windows: prebuilt executable
-
-Grab `ContextExporter.exe` from the [latest release](https://github.com/YGanchar/ContextExporter/releases/latest)
-and run it — no Python installation required. It is a single self-contained file; `config.ini` is
-created next to the executable on first launch, so keep it in its own folder.
-
-The binary is unsigned, so SmartScreen may warn on first launch (*More info → Run anyway*). Each
-release ships `SHA256SUMS.txt` if you want to verify the download:
-
-```powershell
-Get-FileHash ContextExporter-windows-x64.zip -Algorithm SHA256
-```
-
-### From source
-
-Requires **Python 3.10 or newer**.
-
 ```bash
-git clone https://github.com/YGanchar/ContextExporter.git
+git clone https://github.com/YGanchar/ContextExporter
 cd ContextExporter
-
-python -m venv .venv
-# Linux / macOS
-source .venv/bin/activate
-# Windows
-.venv\Scripts\activate
-
+python3 -m venv .venv          # On Windows: python -m venv .venv
+source .venv/bin/activate      # On Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
 ## Usage
 
-Launch the GUI from the repository root:
+### GUI
+
+Launch the application:
 
 ```bash
-python main.py
+python3 main.py    # On Windows: python main.py
 ```
 
-### Export a project
+**Export Workflow:**
 
-1. Set **Mode** to `Export`.
-2. Pick the **Source Folder** — browse, drag & drop the folder onto the window, or choose from
-   *Recent*.
-3. Choose a **Scan Mode**:
-   - `imports` — also fill in **Entry point** (path relative to the source folder, e.g. `main.py`).
-     Required for this mode.
-   - `all` — no entry point needed; the **Extensions** field controls what is collected.
-4. Set the **Output File** (`.md`), or press **Suggest** for `<project>_<mode>_context.md`.
-5. Optionally tick *Include Markdown files* and adjust **Chunk size**.
-6. Press **Start Export**.
+1. Select the Source Folder (your project root) — drag & drop or Browse.
+2. Choose the Scan Mode: `imports` (requires an Entry point file) or `all`.
+3. Specify the Output File (Markdown) — use **Suggest** for an auto-generated name.
+4. Adjust options: include `.md` files, set the chunk size (×4096 bytes) to match your local model's context window, configure extensions.
+5. Click **Start Export**.
 
-If the content exceeds one chunk, you get `output.md`, `output_part2.md`, `output_part3.md`, … Each
-part begins with the same header and file tree.
+**Restore Workflow:**
 
-### Restore a project
+1. Switch the operation mode to Restore.
+2. Select the Target Folder and the Input Markdown file (the first part, e.g. `ctx.md` — all subsequent parts are found automatically).
+3. (Optional) Enable recursive `__init__.py` creation.
+4. Click **Start Restore**.
 
-1. Set **Mode** to `Restore`.
-2. Pick the **Target Folder** — it is created if it does not exist.
-3. Select the **Input File** (the exported `.md`).
-4. Optionally tick *Create `__init__.py` recursively*.
-5. Press **Start Restore**.
+### CLI
 
-Restore reads one Markdown file at a time. If your export was split, run it once per part into the
-same target folder.
+```bash
+# Export (all mode)
+python -m cli.cli export -p /path/to/project -o /path/to/output.md
 
-## Output format
+# Export (imports mode)
+python -m cli.cli export -p /path/to/project -o /path/to/output.md --mode imports --entry main.py
 
-`````markdown
-# Context Export
-Project: /path/to/project
-Mode: imports
-Files: 9
-main.py — 237 bytes
-core/tracer.py — 5519 bytes
-...
+# Restore (multi-part: specify the first file, rest are found automatically)
+python -m cli.cli restore -i /path/to/output.md -p /path/to/restore_dir
 
-# main.py
-````
-import sys
-...
-````
-# core/tracer.py
-````
-import ast
-...
-````
-`````
-
-Notes:
-
-- The code fence is **four** backticks, not three. That way exported Markdown files containing
-  ordinary triple-backtick code blocks do not break the parser.
-- Every file section is a level-1 heading holding the path relative to the project root. The header
-  block (`# Context Export`) is explicitly skipped by the parser.
-- Oversized modules are preceded by a `> [WARNING]:` line, which the parser also skips.
+# Options: --include-md, --ext ".py,.json", --chunk 8, --max-size 1048576, --create-init
+```
 
 ## Configuration
 
-Settings live in `config.ini`, created automatically on first launch next to the project root (or
-next to the executable in a PyInstaller build). See [`config.ini.example`](config.ini.example) for a
-documented template.
+Settings are stored in `config.ini` and persist across sessions.
 
-| Key | Default | Editable in GUI | Meaning |
-| --- | --- | --- | --- |
-| `extensions` | `.py,.json,.txt,.yaml,.yml,.sh,.ini` | yes | Extensions collected in `all` mode |
-| `include_md` | `0` | yes | Also include `.md` files |
-| `chunk_size_units` | `8` | yes | Part size in units of 4096 bytes (8 → 32 KiB) |
-| `create_init_files` | `0` | yes | Create `__init__.py` on restore |
-| `max_file_size_kb` | `1024` | no, file only | Per-file soft limit; oversized files are still exported in full |
-| `last_projects` | empty | managed by GUI | Up to 5 recent source folders |
+| Environment | Config location |
+|---|---|
+| Dev mode (`python main.py`) | `<project_root>/config.ini` |
+| Packaged build (Linux) | `~/.config/ContextExporter/config.ini` (respects `XDG_CONFIG_HOME`) |
+| Packaged build (Windows) | `%APPDATA%/ContextExporter/config.ini` |
 
-## Project structure
+On first launch of a packaged build, an existing `config.ini` next to the executable is migrated automatically.
 
-```
-ContextExporter/
-├── .github/workflows/
-│   └── build-windows.yml       # CI: PyInstaller build, release asset upload
-├── docs/
-│   └── screenshot.png          # README screenshot
-├── packaging/
-│   └── file_version_info.txt   # Windows version resource (icon.ico optional)
-├── ContextExporter.spec        # PyInstaller build recipe
-├── main.py                     # entry point: QApplication bootstrap
-├── ui/
-│   └── main_window.py          # PySide6 window, all widgets and signal wiring
-├── worker/
-│   └── generator_worker.py     # QObject worker running export/restore off the GUI thread
-├── core/
-│   ├── tracer.py               # ImportTracer: ast-based import graph walk + exclusion list
-│   ├── scanner.py              # extension-based recursive scan ("all" mode)
-│   ├── io_utils.py             # tolerant file reading, file tree rendering
-│   ├── exporter.py             # write_output / split_and_write (module-boundary splitting)
-│   └── restorer.py             # parse_markdown / restore_single_file
-├── config/
-│   └── config_manager.py       # config.ini defaults, read/write helpers
-├── requirements.txt
-├── pyproject.toml
-├── config.ini.example
-├── CHANGELOG.md
-└── LICENSE
-```
+| Key | Description | Default |
+|---|---|---|
+| `extensions` | Comma-separated list of file extensions to scan in `all` mode. | `.py,.json,.txt,.yaml,.yml,.sh,.ini` |
+| `include_md` | Include `.md` files in the export (works in both modes). | `False` |
+| `chunk_size_units` | Size of one exported Markdown part, in units of 4096 bytes — set from the main screen. | `8` (32768 bytes) |
+| `max_file_size_kb` | Maximum size of a single file in KB. Advanced setting — edit `config.ini` directly, not exposed in the GUI. | `1024` |
+| `create_init_files` | Recursively create empty `__init__.py` files during Restore. | `False` |
+| `last_projects` | History of recently opened project paths (managed automatically). | `-` |
 
-## How it works
+## How It Works (Under the Hood)
 
-**Import tracing.** `ImportTracer` keeps a stack seeded with the entry point. For each file it parses
-the AST and walks every `Import` / `ImportFrom` node. A candidate module name is turned into a path
-relative to the project root (or, for relative imports, relative to the current file's package),
-then checked as `<name>.py` or `<name>/__init__.py`. Every resolved path is verified to be inside the
-project root before it is queued, so third-party packages, the stdlib and anything outside the tree
-are naturally ignored. `from pkg import mod` also probes `pkg/mod.py`, which makes namespace packages
-without `__init__.py` work.
+### AST Import Tracing
 
-**Splitting.** `split_and_write` receives the rendered per-file blocks and streams them into parts.
-Three cases: the block fits (append), the block does not fit in the current part (close it, open the
-next one with a fresh preamble), or the block alone exceeds the limit (flush the current part, then
-emit the module whole with a warning). Because splitting only happens between blocks, restoring never
-sees a half file.
+Instead of blindly dumping all `.py` files, the `ImportTracer` parses the syntax tree of the entry point and resolves absolute and relative imports. It strictly filters paths to ensure they belong to the project root and ignores directories listed in `ALWAYS_EXCLUDE` (e.g., `.venv`, `__pycache__`, `.git`). This results in a minimal, highly relevant context for LLMs.
 
-**Threading.** Export and restore run in a `GeneratorWorker` moved onto a `QThread`. Cancellation
-uses a plain `threading.Event` rather than a Qt slot, so the flag is visible to the worker
-immediately instead of waiting in the worker thread's event loop. The window tears the thread down
-deterministically (`quit` → `wait(5000)` → `terminate`) and refuses to start a second run while one
-is in flight.
+### Smart Splitting (`split_and_write`)
 
-## Building a standalone executable
+When the total context exceeds the configured chunk size, the exporter splits the output into parts (e.g., `ctx.md`, `ctx_part2.md`, `ctx_part3.md`).
 
-The build is described by [`ContextExporter.spec`](ContextExporter.spec): one file, no console window,
-with the unused Qt stacks (QML, WebEngine, multimedia, 3D, SQL…) excluded to keep the bundle small.
-`config_manager` handles the frozen case (`sys.frozen`) and resolves `config.ini` next to the
-executable, so a one-file build keeps its settings instead of losing them in the temporary
-extraction directory.
+- Splitting occurs strictly at module boundaries.
+- The preamble (header + file tree) is duplicated in every part.
+- If a single module exceeds the limit, it is written entirely with a warning, preventing data loss.
 
-```bash
-pip install "pyinstaller>=6.0"
-pyinstaller --noconfirm --clean ContextExporter.spec
-```
+### Multi-Part Restore
 
-The result is `dist/ContextExporter.exe` on Windows (`dist/ContextExporter` elsewhere). On Windows the
-binary also carries a version resource from [`packaging/file_version_info.txt`](packaging/file_version_info.txt);
-drop an `.ico` at `packaging/icon.ico` and the spec picks it up automatically.
-
-Builds must run on the target OS — PyInstaller does not cross-compile. CI does this for Windows:
-[`.github/workflows/build-windows.yml`](.github/workflows/build-windows.yml) builds on
-`windows-latest`, sanity-checks the output, and on a `v*` tag attaches `ContextExporter.exe`, a zip
-bundle and `SHA256SUMS.txt` to the matching release. You can also trigger it manually from the
-Actions tab to get the binary as a build artifact.
+During restore, `collect_part_files()` detects all parts by the naming convention (`base.md`, `base_part2.md`, ...). All parts are read, parsed, and merged before writing files to the target directory. Specify only the first file — the rest are found automatically.
 
 ## Limitations
 
-- Dynamic imports (`importlib.import_module`, `__import__` with computed names) are invisible to the
-  AST tracer — those modules will not be collected in `imports` mode.
-- `imports` mode collects `.py` files only (plus `.md` if the option is enabled); data files pulled in
-  at runtime are not tracked. Use `all` mode when you need them.
-- Restore handles one Markdown file per run; multi-part exports need one run per part.
-- Files are treated as text. Binary content is not supported and will come back as
-  `[Unable to read file]`.
+- **Dynamic Imports:** `ImportTracer` does not process dynamic imports (e.g., `importlib.import_module`, string concatenation in `__import__`).
+- **Complex Relative Imports:** Relative imports with a level > 1 are handled via a simplified heuristic.
+- **Encoding:** File reading attempts `utf-8`, `utf-8-sig`, and `latin-1`. Binary files or unusual encodings may fail to read.
+
+## Security & Safety
+
+- **Path Traversal Protection:** During restore, file paths are validated via `Path.relative_to` to prevent writing outside the target directory.
+- **No Secrets:** Ensure you do not export files containing API keys or sensitive credentials.
+- **Overwrite Warning:** The restore operation will overwrite existing files without confirmation.
 
 ## License
 
-[MIT](LICENSE) © Yuri Gancharonok
+Distributed under the MIT License. See `LICENSE` for more information.
+
+## Authors / Contributors
+
+This project was created in a co-creative process between a human architect and artificial intelligence.
+(Detailed list of participants and their specific contributions can be found in `AUTHORS.md`).

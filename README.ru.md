@@ -26,6 +26,7 @@
   - [Windows: готовый исполняемый файл](#windows-готовый-исполняемый-файл)
   - [Из исходного кода](#из-исходного-кода)
 - [Использование](#использование)
+  - [Использование CLI](#использование-cli)
 - [Формат выгрузки](#формат-выгрузки)
 - [Настройки](#настройки)
 - [Структура проекта](#структура-проекта)
@@ -74,6 +75,8 @@ ContextExporter решает две задачи:
 **Restore**
 
 - Полностью воссоздаёт дерево каталогов из Markdown-документа.
+- **Многочастный restore:** укажите первый файл (`output.md`) — все остальные части
+  (`output_part2.md`, `output_part3.md`, …) находятся и читаются автоматически.
 - Опциональное рекурсивное создание `__init__.py` для восстановленных Python-пакетов.
 - Защита от path traversal: записи, выводящие за пределы целевой папки, отбрасываются.
 
@@ -85,13 +88,20 @@ ContextExporter решает две задачи:
 - Фоновый рабочий поток с прогресс-баром, логом и работающей кнопкой **Cancel**.
 - Все настройки сохраняются в `config.ini`.
 
+**CLI**
+
+- Командный интерфейс для скриптов и CI/CD: `python -m cli.cli export` и
+  `python -m cli.cli restore`. Поддерживает `--mode`, `--entry`, `--include-md`, `--ext`,
+  `--chunk`, `--max-size`, `--create-init`.
+
 ## Установка
 
 ### Windows: готовый исполняемый файл
 
 Скачайте `ContextExporter.exe` из [последнего релиза](https://github.com/YGanchar/ContextExporter/releases/latest)
-и запустите — Python устанавливать не нужно. Это один самодостаточный файл; `config.ini`
-создаётся рядом с ним при первом запуске, поэтому держите его в отдельной папке.
+и запустите — Python устанавливать не нужно. Это один самодостаточный файл. `config.ini`
+создаётся в `%APPDATA%/ContextExporter/` (на Linux — в `~/.config/ContextExporter/`),
+поэтому настройки сохраняются независимо от того, где лежит бинарник.
 
 Бинарник не подписан, так что SmartScreen может предупредить при первом запуске
 (*Подробнее → Выполнить в любом случае*). В каждом релизе есть `SHA256SUMS.txt` для проверки
@@ -145,12 +155,25 @@ python main.py
 
 1. Установите **Mode** в `Restore`.
 2. Выберите **Target Folder** — папка создаётся, если её нет.
-3. Укажите **Input File** — выгруженный `.md`.
+3. Укажите **Input File** — первый файл выгрузки (например, `output.md`). Все остальные части
+   (`output_part2.md`, `output_part3.md`, …) находятся автоматически.
 4. При необходимости включите *Create `__init__.py` recursively*.
 5. Нажмите **Start Restore**.
 
-Restore читает один Markdown-файл за запуск. Если выгрузка была разрезана, запустите его по разу для
-каждой части в одну и ту же целевую папку.
+### Использование CLI
+
+```bash
+# Выгрузка (режим all)
+python -m cli.cli export -p /path/to/project -o /path/to/output.md
+
+# Выгрузка (режим imports)
+python -m cli.cli export -p /path/to/project -o /path/to/output.md --mode imports --entry main.py
+
+# Восстановление (многочастный: укажите первый файл, остальные найдутся сами)
+python -m cli.cli restore -i /path/to/output.md -p /path/to/restore_dir
+
+# Дополнительные опции: --include-md, --ext ".py,.json", --chunk 8, --create-init
+```
 
 ## Формат выгрузки
 
@@ -185,9 +208,16 @@ import ast
 
 ## Настройки
 
-Настройки лежат в `config.ini`, который создаётся автоматически при первом запуске рядом с корнем
-проекта (или рядом с исполняемым файлом в сборке PyInstaller). Документированный шаблон —
-[`config.ini.example`](config.ini.example).
+Настройки лежат в `config.ini`, который создаётся автоматически при первом запуске.
+
+| Режим | Расположение `config.ini` |
+| --- | --- |
+| Dev (`python main.py`) | `<корень_проекта>/config.ini` |
+| Сборка PyInstaller (Linux) | `~/.config/ContextExporter/config.ini` (уважает `XDG_CONFIG_HOME`) |
+| Сборка PyInstaller (Windows) | `%APPDATA%/ContextExporter/config.ini` |
+
+При первом запуске сборки, если рядом с исполняемым файлом лежит старый `config.ini`, он
+автоматически копируется в новое место.
 
 | Ключ | По умолчанию | Правится в GUI | Значение |
 | --- | --- | --- | --- |
@@ -210,6 +240,8 @@ ContextExporter/
 │   └── file_version_info.txt   # version-ресурс Windows (icon.ico опционально)
 ├── ContextExporter.spec        # рецепт сборки PyInstaller
 ├── main.py                     # точка входа: инициализация QApplication
+├── cli/
+│   └── cli.py                  # командный интерфейс: export / restore для скриптов и CI
 ├── ui/
 │   └── main_window.py          # окно PySide6, все виджеты и связывание сигналов
 ├── worker/
@@ -218,10 +250,16 @@ ContextExporter/
 │   ├── tracer.py               # ImportTracer: обход графа импортов через ast + список исключений
 │   ├── scanner.py              # рекурсивное сканирование по расширениям (режим "all")
 │   ├── io_utils.py             # устойчивое чтение файлов, отрисовка дерева
-│   ├── exporter.py             # write_output / split_and_write (нарезка по границам модулей)
-│   └── restorer.py             # parse_markdown / restore_single_file
+│   ├── exporter.py             # split_and_write (нарезка по границам модулей)
+│   └── restorer.py             # parse_markdown / restore_single_file / collect_part_files
 ├── config/
-│   └── config_manager.py       # дефолты config.ini, чтение и запись
+│   └── config_manager.py       # дефолты config.ini, чтение и запись, миграция в user-конфиг
+├── tests/
+│   ├── test_tracer.py          # юнит-тесты ImportTracer
+│   ├── test_exporter.py        # юнит-тесты split_and_write
+│   ├── test_restorer.py        # юнит-тесты parse_markdown / restore / collect_part_files
+│   ├── test_config_manager.py  # юнит-тесты ConfigManager
+│   └── test_worker_gui.py      # интеграционные тесты воркера и GUI (требуют PySide6)
 ├── requirements.txt
 ├── pyproject.toml
 ├── config.ini.example
@@ -248,14 +286,18 @@ ContextExporter/
 **Потоки.** Export и restore выполняются в `GeneratorWorker`, перенесённом на `QThread`. Отмена
 использует обычный `threading.Event`, а не слот Qt, — так флаг виден воркеру сразу, а не ждёт в
 очереди событий рабочего потока. Окно детерминированно останавливает поток
-(`quit` → `wait(5000)` → `terminate`) и не даёт запустить вторую операцию, пока идёт первая.
+(`quit` → `wait(2000)` → отложенный `deleteLater` на `thread.finished`), а не `terminate()`,
+который мог убить поток в середине записи файла. Повторный запуск операции блокируется, пока
+идёт первая.
 
 ## Сборка автономного исполняемого файла
 
 Сборка описана в [`ContextExporter.spec`](ContextExporter.spec): один файл, без консольного окна,
 с исключёнными неиспользуемыми частями Qt (QML, WebEngine, multimedia, 3D, SQL…), чтобы не раздувать
-бандл. `config_manager` учитывает «замороженный» режим (`sys.frozen`) и ищет `config.ini` рядом с
-исполняемым файлом, поэтому однофайловая сборка не теряет настройки во временной папке распаковки.
+бандл. `config_manager` учитывает «замороженный» режим (`sys.frozen`) и хранит `config.ini` в
+user-конфиге (`%APPDATA%/ContextExporter/` на Windows, `~/.config/ContextExporter/` на Linux),
+поэтому однофайловая сборка не теряет настройки во временной папке распаковки. Старый `config.ini`
+рядом с исполняемым файлом при первом запуске автоматически копируется в новое место.
 
 ```bash
 pip install "pyinstaller>=6.0"
@@ -277,8 +319,6 @@ pyinstaller --noconfirm --clean ContextExporter.spec
   AST-трассировщика — такие модули в режиме `imports` не соберутся.
 - Режим `imports` собирает только `.py`-файлы (плюс `.md`, если включена опция); файлы данных,
   подтягиваемые в рантайме, не отслеживаются. Если они нужны — используйте режим `all`.
-- Restore обрабатывает один Markdown-файл за запуск; для многочастной выгрузки нужен запуск на
-  каждую часть.
 - Файлы считаются текстовыми. Бинарное содержимое не поддерживается и вернётся как
   `[Unable to read file]`.
 

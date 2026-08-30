@@ -7,6 +7,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-08-30
+
+Automatic multi-part restore, a CLI interface, and a user config directory for packaged builds.
+
+### Added
+
+- **Multi-part restore:** `collect_part_files()` in `core/restorer.py` finds all parts
+  (`ctx.md`, `ctx_part2.md`, `ctx_part3.md`, …) by naming convention. Both the GUI worker and the
+  CLI now read and merge all parts automatically — specify only the first file.
+- **CLI interface:** `python -m cli.cli export` and `python -m cli.cli restore` mirror the GUI for
+  scripting and CI/CD. Supports `--mode`, `--entry`, `--include-md`, `--ext`, `--chunk`,
+  `--max-size`, `--create-init`.
+- **User config directory for packaged builds:**
+  - Linux: `~/.config/ContextExporter/config.ini` (respects `XDG_CONFIG_HOME`)
+  - Windows: `%APPDATA%/ContextExporter/config.ini`
+  - A legacy `config.ini` next to the executable is migrated automatically on first launch.
+  - Dev mode (`python main.py`) still uses `<project_root>/config.ini`.
+- **Test suite:** 25 tests covering tracer, exporter, restorer, config manager, and GUI worker
+  (happy path, double-start guard, cancel mid-operation).
+
+### Changed
+
+- **Scanner:** replaced `rglob` with `os.walk` + directory pruning — significantly faster on large
+  trees. Extension normalization: `py` and `.py` are both accepted.
+- **Restorer:** the closing code fence is now optional at end of file, so truncated exports still
+  parse. Fixed a double-increment bug that skipped a line after each block.
+- **GUI:**
+  - `_loading_settings` guard prevents config writes during initial load.
+  - `blockSignals` in `_load_recent` prevents spurious `on_recent_selected` calls.
+  - `suggest_output` always fills the field (previously only when empty).
+  - `save_extensions` shows a warning instead of a false "saved" message when the field is empty.
+  - `_cleanup_worker` no longer uses `terminate()`; it uses `wait(2000)` + deferred `deleteLater`
+    to avoid blocking the GUI and killing a thread mid-write.
+- **Config manager:** `encoding='utf-8'` on read/write; `mkdir` moved from module level to `save()`;
+  stderr logging on read/save failures instead of silent `pass`.
+
+### Removed
+
+- **Dead code:** `write_output()` in `core/exporter.py` (never called; `split_and_write` is used
+  everywhere).
+
+### Fixed
+
+- Restorer: the line after the closing fence was skipped due to a double `i += 1`.
+- GUI: `setChecked`/`setValue` during `_load_settings` triggered config writes before the user made
+  any change.
+
 ## [1.1.0] - 2026-08-27
 
 Adds a downloadable Windows executable, so the tool no longer requires a Python installation.
@@ -59,6 +106,7 @@ First public release.
 - Four-backtick code fences so exported Markdown files containing ordinary triple-backtick blocks do
   not break the parser.
 
-[Unreleased]: https://github.com/YGanchar/ContextExporter/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/YGanchar/ContextExporter/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/YGanchar/ContextExporter/compare/v1.1.0...v2.0.0
 [1.1.0]: https://github.com/YGanchar/ContextExporter/releases/tag/v1.1.0
 [1.0.0]: https://github.com/YGanchar/ContextExporter/releases/tag/v1.0.0
