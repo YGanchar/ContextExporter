@@ -1,6 +1,26 @@
 from pathlib import Path
 from typing import List, Tuple
 
+FENCE = '````'
+
+
+def collect_part_files(md_path: Path) -> List[Path]:
+    """Возвращает [md_path, md_path_part2, md_path_part3, ...] в порядке номеров.
+
+    Экспорт при превышении chunk_size создаёт base.md, base_part2.md, base_part3.md, ...
+    Эта функция по первому файлу находит все части, чтобы restore читал их все.
+    """
+    base = md_path.stem
+    ext = md_path.suffix
+    dir_path = md_path.parent
+    parts = [md_path]
+    num = 2
+    while (dir_path / f"{base}_part{num}{ext}").exists():
+        parts.append(dir_path / f"{base}_part{num}{ext}")
+        num += 1
+    return parts  # было '```' — расширили разделитель, чтобы контент с тройными бэктиками
+                 # (например, README/.md-файлы через include_md) не ломал парсинг
+
 def parse_markdown(md_content: str) -> List[Tuple[str, str]]:
     files = []
     lines = md_content.split('\n')
@@ -13,14 +33,17 @@ def parse_markdown(md_content: str) -> List[Tuple[str, str]]:
             i += 1
             while i < len(lines) and (lines[i].strip() == '' or lines[i].strip().startswith('> [WARNING]')):
                 i += 1
-            if i < len(lines) and lines[i].strip() == '```':
+            if i < len(lines) and lines[i].strip() == FENCE:
                 i += 1
                 content_lines = []
-                while i < len(lines) and lines[i].strip() != '```':
+                while i < len(lines) and lines[i].strip() != FENCE:
                     content_lines.append(lines[i])
                     i += 1
-                if i < len(lines) and lines[i].strip() == '```':
-                    files.append((file_path, '\n'.join(content_lines)))
+                # Закрывающий FENCE опционален в конце файла (обрезанный/битый экспорт)
+                if i < len(lines) and lines[i].strip() == FENCE:
+                    i += 1
+                files.append((file_path, '\n'.join(content_lines)))
+                continue
         i += 1
         
     return files

@@ -2,4 +2,6 @@
 source .venv/bin/activate
 
 2.
-pyinstaller --onefile --noconsole --name ContextExplorer main.py
+pyinstaller --onefile --noconsole --name ContextExporter main.py
+
+MX Linux 25.2 KDE (systemd)

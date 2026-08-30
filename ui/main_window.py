@@ -1,4 +1,8 @@
-from PySide6.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QComboBox, QCheckBox, QFileDialog, QMessageBox, QProgressBar, QTextEdit, QSpinBox, QGroupBox)
+from PySide6.QtWidgets import (
+    QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit,
+    QPushButton, QComboBox, QCheckBox, QFileDialog, QMessageBox,
+    QProgressBar, QTextEdit, QSpinBox, QGroupBox,
+)
 from PySide6.QtCore import Qt, QThread, Signal, Slot
 from PySide6.QtGui import QDragEnterEvent, QDropEvent
 from pathlib import Path
@@ -15,6 +19,8 @@ class ContextExporterApp(QMainWindow):
         self.setAcceptDrops(True)
         self.worker_thread = None
         self.worker = None
+        self._running = False
+        self._loading_settings = False
         self._setup_ui()
         self._load_settings()
         self._load_recent()
@@ -87,7 +93,7 @@ class ContextExporterApp(QMainWindow):
         # Restore Options
         self.restore_opt_group = QGroupBox("Restore Options")
         r_opt_layout = QVBoxLayout(self.restore_opt_group)
-        self.create_init_check = QCheckBox("Создавать __init__.py в папках")
+        self.create_init_check = QCheckBox("Create __init__.py recursively")
         self.create_init_check.stateChanged.connect(self.save_create_init)
         r_opt_layout.addWidget(self.create_init_check)
         main_layout.addWidget(self.restore_opt_group)
@@ -103,18 +109,18 @@ class ContextExporterApp(QMainWindow):
         opt_layout.addLayout(h5)
 
         h6 = QHBoxLayout()
-        self.include_md_check = QCheckBox("Включать md")
+        self.include_md_check = QCheckBox("Include Markdown files")
         self.include_md_check.stateChanged.connect(self.save_include_md)
         h6.addWidget(self.include_md_check)
         opt_layout.addLayout(h6)
 
         h7 = QHBoxLayout()
-        h7.addWidget(QLabel("Max file size KB:"))
-        self.size_spin = QSpinBox()
-        self.size_spin.setRange(100, 102400)
-        self.size_spin.setValue(1024)
-        self.size_spin.valueChanged.connect(self.save_max_size)
-        h7.addWidget(self.size_spin)
+        h7.addWidget(QLabel("Chunk size (×4096 B, LLM context):"))
+        self.chunk_spin = QSpinBox()
+        self.chunk_spin.setRange(1, 64)
+        self.chunk_spin.setValue(8)
+        self.chunk_spin.valueChanged.connect(self.save_chunk_size)
+        h7.addWidget(self.chunk_spin)
         opt_layout.addLayout(h7)
 
         h8 = QHBoxLayout()
@@ -149,32 +155,38 @@ class ContextExporterApp(QMainWindow):
 
     def _update_ui_mode(self):
         is_export = self.op_combo.currentText() == "Export"
-        
+
         self.proj_group.setTitle("Source Folder (Project)" if is_export else "Target Folder (Restore Dir)")
         self.btn_proj.setText("Browse" if is_export else "Browse Dir")
-        
+
         self.out_group.setTitle("Output File (Markdown)" if is_export else "Input File (Markdown)")
         self.btn_out.setText("Browse")
-        
+
         self.entry_group.setVisible(is_export)
         self.opt_group.setVisible(is_export)
         self.restore_opt_group.setVisible(not is_export)
         self.start_btn.setText("Start Export" if is_export else "Start Restore")
 
     def _load_settings(self):
-        exts = self.config.get_extensions()
-        self.ext_edit.setText(",".join(exts))
-        self.include_md_check.setChecked(self.config.get_include_md())
-        self.create_init_check.setChecked(self.config.get_create_init_files())
-        
-        self.size_spin.blockSignals(True)
-        self.size_spin.setValue(self.config.get_max_file_size())
-        self.size_spin.blockSignals(False)
+        self._loading_settings = True
+        try:
+            exts = self.config.get_extensions()
+            self.ext_edit.setText(",".join(exts))
+            self.include_md_check.setChecked(self.config.get_include_md())
+            self.create_init_check.setChecked(self.config.get_create_init_files())
+
+            self.chunk_spin.blockSignals(True)
+            self.chunk_spin.setValue(self.config.get_chunk_size_units())
+            self.chunk_spin.blockSignals(False)
+        finally:
+            self._loading_settings = False
 
     def _load_recent(self):
+        self.recent_combo.blockSignals(True)
         self.recent_combo.clear()
         for p in self.config.get_last_projects():
             self.recent_combo.addItem(p)
+        self.recent_combo.blockSignals(False)
 
     def dragEnterEvent(self, event: QDragEnterEvent):
         if event.mimeData().hasUrls():
@@ -224,26 +236,32 @@ class ContextExporterApp(QMainWindow):
         suggested = f"{proj_name}_{mode}_context.md"
         out_dir = os.path.dirname(self.output_edit.text()) or os.getcwd()
         suggested_path = os.path.join(out_dir, suggested)
-        if not self.output_edit.text():
-            self.output_edit.setText(suggested_path)
+        # Всегда подставляем suggested (раньше — только если поле пустое)
+        self.output_edit.setText(suggested_path)
 
     def save_extensions(self):
         exts = [e.strip() for e in self.ext_edit.text().split(",") if e.strip()]
         if exts:
             self.config.set_extensions(exts)
-        QMessageBox.information(self, "Info", "Extensions saved")
+            QMessageBox.information(self, "Info", "Extensions saved")
+        else:
+            QMessageBox.warning(self, "Warning", "No extensions specified")
 
     def save_include_md(self, state):
+        if self._loading_settings:
+            return
         self.config.set_include_md(state == 2)
-        self.config.save()
 
-    def save_max_size(self, val):
-        self.config.set_max_file_size(val)
+    def save_chunk_size(self, val):
+        if self._loading_settings:
+            return
+        self.config.set_chunk_size_units(val)
 
     def save_create_init(self, state):
+        if self._loading_settings:
+            return
         self.config.set_create_init_files(state == 2)
-        self.config.save()
-        
+
     def on_recent_selected(self, idx):
         if idx >= 0:
             self.project_edit.setText(self.recent_combo.currentText())
@@ -259,20 +277,30 @@ class ContextExporterApp(QMainWindow):
         if not project or not Path(project).exists():
             QMessageBox.critical(self, "Error", "Invalid folder path")
             return
-        if not output or (operation == 'restore' and not Path(output).exists()):
-            if operation == 'restore' or not output:
-                QMessageBox.critical(self, "Error", "Invalid markdown file path")
-                return
+        if not output:
+            QMessageBox.critical(self, "Error", "Invalid markdown file path")
+            return
+        if operation == 'restore' and not Path(output).exists():
+            QMessageBox.critical(self, "Error", "Invalid markdown file path")
+            return
 
         mode = self.mode_combo.currentText()
         if operation == 'export' and mode == "imports" and not self.entry_edit.text().strip():
             QMessageBox.critical(self, "Error", "Entry point required for imports mode")
             return
 
+        # Не запускаем вторую операцию, пока идёт первая.
+        if self._running or self.worker is not None:
+            return
+
         self.config.set_include_md(self.include_md_check.isChecked())
-        self.config.set_max_file_size(self.size_spin.value())
+        self.config.set_chunk_size_units(self.chunk_spin.value())
         self.config.set_create_init_files(self.create_init_check.isChecked())
         self.config.save()
+
+        # Освобождаем предыдущего воркера, если прошлый запуск не завершился.
+        self._cleanup_worker()
+        self._running = True
 
         self.start_btn.setEnabled(False)
         self.cancel_btn.setEnabled(True)
@@ -288,15 +316,19 @@ class ContextExporterApp(QMainWindow):
         self.worker.cancelled.connect(self.on_cancelled)
         self.worker.error.connect(self.on_error)
 
+        skip_size = self.config.get_max_file_size() * 1024
+        chunk_size = self.chunk_spin.value() * 4096
+
         self.worker_thread.started.connect(lambda: self.worker.run(
             Path(project),
             self.entry_edit.text().strip(),
             Path(output),
             mode,
-            self.size_spin.value() * 1024,
+            skip_size,
+            chunk_size,
             self.include_md_check.isChecked(),
             operation,
-            self.create_init_check.isChecked() # Передаем состояние чекбокса
+            self.create_init_check.isChecked()
         ))
 
         self.worker_thread.start()
@@ -306,6 +338,35 @@ class ContextExporterApp(QMainWindow):
             self.worker.cancel()
         self.cancel_btn.setEnabled(False)
 
+    def _cleanup_worker(self):
+        """Завершает и освобождает текущего воркера и поток без долгой блокировки UI."""
+        if self.worker_thread is not None:
+            self.worker_thread.quit()
+            # Не блокируем GUI дольше ~2 с; terminate не используем
+            if not self.worker_thread.wait(2000):
+                # Поток ещё жив — отложим удаление до finished
+                thread = self.worker_thread
+                worker = self.worker
+                thread.finished.connect(thread.deleteLater)
+                if worker is not None:
+                    thread.finished.connect(worker.deleteLater)
+            else:
+                self.worker_thread.deleteLater()
+                if self.worker is not None:
+                    self.worker.deleteLater()
+            self.worker_thread = None
+            self.worker = None
+        elif self.worker is not None:
+            self.worker.deleteLater()
+            self.worker = None
+
+    def _finish_worker(self):
+        """Общий финиш операции: разблокировать UI и освободить воркера."""
+        self.start_btn.setEnabled(True)
+        self.cancel_btn.setEnabled(False)
+        self._cleanup_worker()
+        self._running = False
+
     @Slot(int, str)
     def on_progress(self, percent, msg):
         self.progress_bar.setValue(percent)
@@ -314,25 +375,15 @@ class ContextExporterApp(QMainWindow):
     @Slot()
     def on_finished(self):
         self.log("Operation finished successfully")
-        self.start_btn.setEnabled(True)
-        self.cancel_btn.setEnabled(False)
-        self.worker_thread.quit()
-        self.worker_thread.wait()
+        self._finish_worker()
 
     @Slot()
     def on_cancelled(self):
         self.log("Operation cancelled")
-        self.start_btn.setEnabled(True)
-        self.cancel_btn.setEnabled(False)
-        self.worker_thread.quit()
-        self.worker_thread.wait()
+        self._finish_worker()
 
     @Slot(str)
     def on_error(self, msg):
         QMessageBox.critical(self, "Error", msg)
         self.log(f"Error: {msg}")
-        self.start_btn.setEnabled(True)
-        self.cancel_btn.setEnabled(False)
-        if self.worker_thread:
-            self.worker_thread.quit()
-            self.worker_thread.wait()
+        self._finish_worker()

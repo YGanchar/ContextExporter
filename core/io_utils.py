@@ -2,10 +2,10 @@ from pathlib import Path
 from typing import List
 
 def _read_file_content(path: Path, max_size: int = 1024*1024) -> str:
+    # max_size больше не обрезает содержимое: файл читается целиком, в т.ч. > лимита.
+    # Большие модули разбирает split_and_write (Case 1) — они выдаются целиком
+    # в отдельную часть с предупреждением, так что на ресторе данные не теряются.
     try:
-        size = path.stat().st_size
-        if size > max_size:
-            return f"[File too large: {size} bytes, skipped]"
         encodings = ['utf-8', 'utf-8-sig', 'latin-1']
         for enc in encodings:
             try:
@@ -23,11 +23,3 @@ def build_tree_from_files(files: List[Path], root_path: Path) -> str:
         rel = f.relative_to(root_path)
         lines.append(f"{rel} — {f.stat().st_size} bytes")
     return "\n".join(lines)
-
-def build_markdown_from_files(files: List[Path], root_path: Path) -> str:
-    parts = []
-    for f in files:
-        rel = f.relative_to(root_path)
-        content = _read_file_content(f)
-        parts.append(f"# {rel}\n```\n{content}\n```\n")
-    return "\n".join(parts)

@@ -19,3 +19,7 @@ config.ini
 build/
 dist/
 *.spec
+
+# Yuri
+works.txt
+ContextExporter_imports_context.md
