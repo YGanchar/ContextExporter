@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Export format is now collision-proof.** Each file is written as a length-prefixed block: a
+  first-level header `# {rel_path}`, then a line with the content length in code points, then the
+  content. The delimiter is a length rather than a string fence, so content containing long runs of
+  backticks (or any other delimiter) no longer truncates, duplicates, or loses files on restore.
+- **Backward compatibility retained:** existing exports using the old fence-based format are still
+  read.
+
 ## [2.0.0] - 2026-08-30
 
 Automatic multi-part restore, a CLI interface, and a user config directory for packaged builds.

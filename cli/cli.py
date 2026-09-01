@@ -50,7 +50,10 @@ def _export(root: Path, entry: str, output: Path, mode: str,
     for f in files:
         content = _read_file_content(f, max_size)
         rel = f.relative_to(root)
-        parts.append(f"# {rel}\n````\n{content}\n````\n")
+        # length-prefixed: заголовок / длина в символах / контент. Разделителем
+        # служит длина, а не строка-фенс, поэтому даже .md-файлы с четырьмя
+        # бэтиками внутри контента восстанавливаются без потерь.
+        parts.append(f"# {rel}\n{len(content)}\n{content}\n")
 
     header = f"# Context Export\nProject: {root}\nMode: {mode}\nFiles: {len(files)}"
     tree = build_tree_from_files(files, root)
