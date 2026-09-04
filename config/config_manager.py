@@ -56,6 +56,18 @@ _migrate_legacy_config()
 
 DEFAULTS = {
     'extensions': ['.py', '.json', '.txt', '.yaml', '.yml', '.sh', '.ini'],
+    # Полный фиксированный набор расширений для архивации проекта целиком
+    # (с документацией, серверными сервисами и спецификациями). Используется
+    # флагом --archive, чтобы следующие экспорты не требовали ручного подбора.
+    'archive_extensions': [
+        '.py', '.json', '.txt', '.yaml', '.yml', '.sh', '.ini',
+        '.md', '.service', '.spec',
+    ],
+    # Файлы без расширения — сканер по расширениям их не ловит, но они часть
+    # проекта, поэтому --archive добавляет их в архив. Список индивидуален
+    # для каждого проекта, поэтому дефолт пустой: нужные файлы перечисляются
+    # в config.ini пользователя (например: extra_files = .gitignore,llmctl).
+    'extra_files': [],
     'include_md': False,
     'max_file_size_kb': 1024,  # "Пропускаемый" лимит одного файла — только в config.ini
     'create_init_files': False,
@@ -113,6 +125,24 @@ class ConfigManager:
 
     def set_extensions(self, exts: List[str]):
         self.config['App']['extensions'] = ','.join(exts)
+        self.save()
+
+    def get_archive_extensions(self) -> List[str]:
+        ext = self.config.get('App', 'archive_extensions',
+                              fallback=','.join(DEFAULTS['archive_extensions']))
+        return [e.strip() for e in ext.split(',') if e.strip()]
+
+    def set_archive_extensions(self, exts: List[str]):
+        self.config['App']['archive_extensions'] = ','.join(exts)
+        self.save()
+
+    def get_extra_files(self) -> List[str]:
+        raw = self.config.get('App', 'extra_files',
+                              fallback=','.join(DEFAULTS['extra_files']))
+        return [e.strip() for e in raw.split(',') if e.strip()]
+
+    def set_extra_files(self, files: List[str]):
+        self.config['App']['extra_files'] = ','.join(files)
         self.save()
 
     def get_include_md(self) -> bool:

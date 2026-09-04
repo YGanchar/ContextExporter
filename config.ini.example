@@ -20,5 +20,13 @@ create_init_files = 0
 ; Size of one export part, in units of 4096 bytes. 8 => 32 KiB per part.
 chunk_size_units = 8
 
+; Pinned extension set for `contextexporter export --archive` (whole-project
+; archive). Comma-separated; used instead of `extensions` when --archive is set.
+; archive_extensions = .py,.json,.txt,.yaml,.yml,.sh,.ini,.md,.service,.spec
+
+; Extensionless files added to --archive exports (the extension scanner cannot
+; see them). Project-specific: list what your project needs, ';'-free, comma-separated.
+; extra_files = .gitignore,Dockerfile,Makefile
+
 ; Recently used project folders, ';'-separated. Managed by the GUI.
 last_projects =

@@ -58,6 +58,21 @@ def test_last_projects_lifo_capped():
         assert projects.count('/a') == 1
 
 
+def test_archive_getters_defaults_and_roundtrip():
+    # Дефолты: набор расширений общий для инструмента, а extra_files пуст —
+    # списки конкретных проектов задаёт пользователь в своём config.ini.
+    with tempfile.TemporaryDirectory() as tmp:
+        cfg = _fresh_manager(Path(tmp))
+        arch = cfg.get_archive_extensions()
+        assert '.py' in arch and '.md' in arch
+        assert cfg.get_extra_files() == []
+
+        cfg.set_archive_extensions(['.py', '.toml'])
+        cfg.set_extra_files(['.gitignore', 'Makefile'])
+        assert cfg.get_archive_extensions() == ['.py', '.toml']
+        assert cfg.get_extra_files() == ['.gitignore', 'Makefile']
+
+
 def test_persist_across_reopen():
     # Значения сохраняются в файл и читаются заново.
     with tempfile.TemporaryDirectory() as tmp:
@@ -74,6 +89,7 @@ if __name__ == '__main__':
         test_defaults_when_file_missing,
         test_roundtrip_scalar_and_bool,
         test_extensions_roundtrip,
+        test_archive_getters_defaults_and_roundtrip,
         test_last_projects_lifo_capped,
         test_persist_across_reopen,
     ]

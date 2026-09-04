@@ -77,6 +77,10 @@ python -m cli.cli export -p /path/to/project -o /path/to/output.md --mode import
 python -m cli.cli restore -i /path/to/output.md -p /path/to/restore_dir
 
 # Options: --include-md, --ext ".py,.json", --chunk 8, --max-size 1048576, --create-init
+
+# Whole-project archive: pinned extension set from config + extensionless
+# extra_files, exported as a single Markdown file by default
+python -m cli.cli export -p /path/to/project -o /path/to/archive.md --archive
 ```
 
 ## Configuration
@@ -97,6 +101,8 @@ On first launch of a packaged build, an existing `config.ini` next to the execut
 | `include_md` | Include `.md` files in the export (works in both modes). | `False` |
 | `chunk_size_units` | Size of one exported Markdown part, in units of 4096 bytes — set from the main screen. | `8` (32768 bytes) |
 | `max_file_size_kb` | Maximum size of a single file in KB. Advanced setting — edit `config.ini` directly, not exposed in the GUI. | `1024` |
+| `archive_extensions` | Pinned extension set used by `contextexporter export --archive` instead of `extensions`. Advanced setting. | `.py,.json,.txt,.yaml,.yml,.sh,.ini,.md,.service,.spec` |
+| `extra_files` | Extensionless files (`.gitignore`, `Makefile`, …) added to `--archive` exports — the extension scanner cannot see them. Project-specific; edit `config.ini` directly. | *(empty)* |
 | `create_init_files` | Recursively create empty `__init__.py` files during Restore. | `False` |
 | `last_projects` | History of recently opened project paths (managed automatically). | `-` |
 
@@ -137,4 +143,4 @@ Distributed under the MIT License. See `LICENSE` for more information.
 ## Authors / Contributors
 
 This project was created in a co-creative process between a human architect and artificial intelligence.
-(Detailed list of participants and their specific contributions can be found in `AUTHORS.md`).
+(See the commit history for the individual contributions.)

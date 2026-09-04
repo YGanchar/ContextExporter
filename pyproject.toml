@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "contextexporter"
-version = "1.1.0"
+version = "2.1.0"
 description = "PySide6 desktop utility that packs a Python project into LLM-ready Markdown and restores it back to disk"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -25,6 +25,9 @@ classifiers = [
     "Topic :: Utilities",
 ]
 dependencies = ["PySide6>=6.5,<7"]
+
+[project.scripts]
+contextexporter = "cli.cli:main"
 
 [project.optional-dependencies]
 dev = ["ruff>=0.5", "pyinstaller>=6.0"]

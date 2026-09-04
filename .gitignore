@@ -23,3 +23,7 @@ dist/
 # Yuri
 works.txt
 ContextExporter_imports_context.md
+ContextExporter_*.md
+*_context.md
+*.png
+*.odt

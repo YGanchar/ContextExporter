@@ -21,8 +21,13 @@ from core.exporter import split_and_write
 from core.restorer import parse_markdown, restore_single_file, collect_part_files
 from config.config_manager import ConfigManager
 
+# «Архив одним файлом»: размер части с запасом больше любого разумного проекта,
+# поэтому split_and_write не нарезает выгрузку на части.
+SINGLE_PART_CHUNK_UNITS = 100_000
 
-def _select_files(root: Path, mode: str, entry: str, extensions, include_md: bool) -> list[Path]:
+
+def _select_files(root: Path, mode: str, entry: str, extensions, include_md: bool,
+                  archive_exts=None, extra_files=None) -> list[Path]:
     """Return the list of files to export for the given mode."""
     if mode == 'imports':
         if not entry:
@@ -36,15 +41,32 @@ def _select_files(root: Path, mode: str, entry: str, extensions, include_md: boo
             files.extend(p for p in scan_all_files(root, ['.md']) if p not in existing)
         return sorted(files)
 
-    exts = list(extensions)
-    if include_md and '.md' not in exts:
-        exts = exts + ['.md']
-    return scan_all_files(root, exts)
+    # --archive: фиксированная константа расширений вместо базовых.
+    if archive_exts:
+        files = scan_all_files(root, archive_exts)
+    else:
+        exts = list(extensions)
+        if include_md and '.md' not in exts:
+            exts = exts + ['.md']
+        files = scan_all_files(root, exts)
+
+    # Файлы без расширения — сканер их не ловит, но они часть проекта.
+    extra_files = list(extra_files or [])
+    seen = set(files)
+    for rel in extra_files:
+        p = (root / rel).resolve()
+        if p.exists() and p not in seen:
+            files.append(p)
+            seen.add(p)
+
+    return sorted(files)
 
 
 def _export(root: Path, entry: str, output: Path, mode: str,
-            extensions, include_md: bool, max_size: int, chunk_size: int) -> None:
-    files = _select_files(root, mode, entry, extensions, include_md)
+            extensions, include_md: bool, max_size: int, chunk_size: int,
+            archive_exts=None, extra_files=None) -> None:
+    files = _select_files(root, mode, entry, extensions, include_md,
+                          archive_exts, extra_files)
 
     parts = []
     for f in files:
@@ -111,8 +133,13 @@ def _build_parser() -> argparse.ArgumentParser:
     exp.add_argument('--include-md', action='store_true', help='Include .md files in the export')
     exp.add_argument('--ext', default='',
                      help='Comma-separated extension override, e.g. ".py,.json"')
+    exp.add_argument('--archive', action='store_true',
+                     help='Use the pinned archive extension set '
+                          '(archive_extensions) and extensionless extra_files '
+                          '(extra_files) from config; single file by default')
     exp.add_argument('--chunk', type=int, default=None,
-                     help='Chunk size in units of 4096 bytes (overrides config.ini)')
+                     help='Chunk size in units of 4096 bytes (overrides config.ini). '
+                          'With --archive, defaults to a single file unless set.')
     exp.add_argument('--max-size', type=int, default=None,
                      help='Max single-file size in bytes before it is skipped '
                           '(overrides config.ini)')
@@ -139,10 +166,26 @@ def main(argv=None):
             extensions = _parse_extensions(args.ext, config.get_extensions())
             max_size = args.max_size if args.max_size is not None else config.get_max_file_size() * 1024
             chunk_units = args.chunk if args.chunk is not None else config.get_chunk_size_units()
+
+            # --archive: набор расширений/файлов берётся из config, размер части
+            # по умолчанию — весь проект одним файлом (запас с многократным
+            # запасом; при желании режется явным --chunk).
+            archive_exts = None
+            extra_files = []
+            if args.archive:
+                archive_exts = config.get_archive_extensions()
+                extra_files = config.get_extra_files()
+                if args.ext:
+                    # Явный --ext сильнее пресета: пользователь знает лучше.
+                    print("note: --ext overrides the --archive extension set", file=sys.stderr)
+                    archive_exts = None
+                if args.chunk is None:
+                    chunk_units = SINGLE_PART_CHUNK_UNITS
             chunk_size = chunk_units * 4096
 
             _export(root, args.entry, Path(args.output), args.mode,
-                    extensions, args.include_md, max_size, chunk_size)
+                    extensions, args.include_md, max_size, chunk_size,
+                    archive_exts, extra_files)
         elif args.command == 'restore':
             _restore(Path(args.input), Path(args.project), args.create_init)
     except ValueError as e:

@@ -5,7 +5,7 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.1.0] - 2026-09-04
 
 ### Fixed
 
@@ -15,6 +15,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   backticks (or any other delimiter) no longer truncates, duplicates, or loses files on restore.
 - **Backward compatibility retained:** existing exports using the old fence-based format are still
   read.
+- **Hidden environment directories are now excluded from scans.** `.verify-venv`, `.tox`,
+  `.ruff_cache`, `.eggs`, `.hg`, `.svn` joined `ALWAYS_EXCLUDE` — previously an `all`-mode export
+  of a project with a `.verify-venv` pulled in hundreds of site-packages files (876 files /
+  116 MB instead of ~23 project files in a real case).
+- `pyproject.toml` now declares the `contextexporter` console script (the CLI previously existed
+  only as `python -m cli.cli`), and the package version follows the changelog again (2.1.0).
+
+### Added
+
+- **CLI `--archive` flag:** whole-project export using a pinned extension set (`archive_extensions`)
+  plus extensionless files (`extra_files`) from `config.ini`, written as a single Markdown part by
+  default. An explicit `--ext` overrides the pinned extension set; an explicit `--chunk` overrides
+  the single-part behavior.
 
 ## [2.0.0] - 2026-08-30
 

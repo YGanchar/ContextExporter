@@ -2,7 +2,8 @@ import ast
 from pathlib import Path
 
 ALWAYS_EXCLUDE = {
-    '.git', '__pycache__', 'build', 'dist', '.venv', 'venv',
+    '.git', '__pycache__', 'build', 'dist', '.venv', 'venv', '.verify-venv',
+    '.tox', '.ruff_cache', '.eggs', '.hg', '.svn',
     'node_modules', '.idea', '.vscode', '.pytest_cache', '.mypy_cache',
     '.env', '.archivist.env', '.env.local', '.DS_Store', 'archivist.log'
 }

@@ -20,13 +20,43 @@ LLM-ready Markdown and restores it back to disk. Entry point: `main.py` (GUI).
 
 ## Run
 
-- GUI: `python main.py`
+- GUI: `python main.py` (headless-проверка: `QT_QPA_PLATFORM=offscreen timeout 10 python main.py` —
+  процесс должен прожить таймаут и быть убитым, без трейсбеков в stderr).
 - CLI export: `python -m cli.cli export -p <project> -o <out.md> --mode imports --entry main.py [--include-md]`
-- CLI restore: `python -m cli.cli restore <file>`
-- Tests: **no pytest**. Each file runs itself via `__main__`:
-  `python3 tests/<file>.py`. Run all: loop over `tests/test_*.py`.
+- CLI restore: `python -m cli.cli restore -i <file.md> -p <target_dir>`
+- Тесты: **без pytest**. Каждый файл самодостаточен через `__main__`:
+  `python3 tests/<file>.py`; все сразу — цикл по `tests/test_*.py`. Зелёными
+  считаются только «N/N passed» в каждом.
+- Round-trip проверка руками (после правок экспорта/рестора — обязательно):
+  `export → restore → diff -r` на тестовом каталоге; целостность сверять по хэшам.
 - Dev deps: `pip install -r requirements.txt` or `pip install -e ".[dev]"` (ruff, pyinstaller).
 - Windows build: `pyinstaller --noconfirm ContextExporter.spec` → `dist/ContextExporter.exe`.
+
+## Сканирование и исключения (важно)
+
+- Единый список исключений — `ALWAYS_EXCLUDE` в `core/tracer.py`, его же
+  использует сканер `core/scanner.py` для режима `all`.
+- Аудит 2026-09-04: в списке не было `.verify-venv`, и «all»-экспорт
+  LLM-Control-v2 выдавал 876 файлов / 116 МБ, из которых 853 — site-packages
+  мусор (реальных — 23). Сейчас `.verify-venv`, `.tox`, `.ruff_cache`, `.eggs`,
+  `.hg`, `.svn` добавлены (покрыто `tests/test_scanner.py`). Появится новый
+  скрытый каталог с зависимостями — дополнять список, а не менять точечно код.
+- Расширения по умолчанию — единый источник `config/config_manager.py::DEFAULTS`
+  (сканер импортирует их оттуда); не дублировать списки в других модулях.
+
+## Фича --archive и границы инструмента
+
+- `contextexporter export --archive` — архив проекта целиком: пресет
+  расширений `archive_extensions` + файлы без расширений `extra_files` из
+  config.ini, по умолчанию одной частью (`SINGLE_PART_CHUNK_UNITS` в cli.py).
+- `extra_files` — **настройка конкретного проекта** (дефолт пустой): для
+  LLM-Control-v2 это `.gitignore,llmctl`, для других — своё. Не возвращать
+  проект-специфичные пути в DEFAULTS.
+- Явный `--ext` перекрывает пресет расширений (с note в stderr), явный
+  `--chunk` перекрывает режим «одной частью».
+- Консольная команда `contextexporter` объявлена в `pyproject.toml`
+  (`[project.scripts]`); до `pip install .` работает только
+  `python -m cli.cli`. Версия пакета держится синхронной с CHANGELOG (2.1.0).
 
 ## Export format (important)
 
